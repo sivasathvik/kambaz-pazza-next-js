@@ -1,0 +1,139 @@
+"use client";
+// P1. Q&A screen shell. Holds the screen state and passes it down as props:
+//   selectedFolder  folder _id or null (no filter)
+//   selectedPostId  post _id or null
+//   mode            "glance" (Class at a Glance) | "view" (a post) | "new" (New Post form)
+//   sidebarOpen     List of Posts sidebar shown/hidden
+//   search          text in the search box
+// It also loads the course's folders and the posts the user can see, and hands out
+// reloadPosts() so P2/P3 components refresh after create/update/delete (Phase 1 rule).
+// Phase 2: posts/folders move into Zustand stores; this file shrinks but props stay similar.
+import { useCallback, useEffect, useState } from "react";
+import * as client from "./client";
+import useCurrentUser from "./useCurrentUser";
+import FolderFilters from "./FolderFilters";
+import PostsSidebar from "./PostsSidebar";
+import NewPostForm from "./NewPostForm";
+import ClassAtAGlance from "./ClassAtAGlance";
+import PostView from "./PostView";
+import type { Folder, Post } from "./types";
+
+export type Mode = "glance" | "view" | "new";
+
+export default function QandA({ cid }: { cid: string }) {
+  const user = useCurrentUser();
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [posts, setPosts] = useState<Post[]>([]);
+
+  const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
+  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("glance");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [search, setSearch] = useState("");
+
+  // Call after any post create/update/delete (Phase 1 has no automatic re-render).
+  const reloadPosts = useCallback(async () => {
+    if (!user) return;
+    setPosts(await client.findPostsForCourse(cid, user));
+  }, [cid, user]);
+
+  // Initial loads. (Folders are re-read on every visit, so Manage Folders changes show up.)
+  useEffect(() => {
+    let active = true;
+    client.findFoldersForCourse(cid).then((f) => {
+      if (active) setFolders(f);
+    });
+    return () => {
+      active = false;
+    };
+  }, [cid]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    client.findPostsForCourse(cid, user).then((p) => {
+      if (active) setPosts(p);
+    });
+    return () => {
+      active = false;
+    };
+  }, [cid, user]);
+
+  // ----- actions passed to children -----
+  const selectPost = (postId: string) => {
+    setSelectedPostId(postId);
+    setMode("view");
+  };
+  const startNewPost = () => {
+    setSelectedPostId(null);
+    setMode("new");
+  };
+  const showGlance = () => {
+    setSelectedPostId(null);
+    setMode("glance");
+  };
+  // After New Post succeeds: reload, then select + show the new post.
+  const onPostCreated = async (post: Post) => {
+    await reloadPosts();
+    selectPost(post._id);
+  };
+  // After the shown post is deleted: reload and go back to Class at a Glance.
+  const onPostDeleted = async () => {
+    await reloadPosts();
+    showGlance();
+  };
+
+  if (!user) return <div className="p-3">Loading...</div>;
+
+  const selectedPost = posts.find((p) => p._id === selectedPostId);
+
+  return (
+    <div id="wd-pazza-qanda">
+      <FolderFilters folders={folders} selectedFolder={selectedFolder} onSelect={setSelectedFolder} />
+      <div className="flex min-h-[70vh]">
+        <aside
+          id="wd-pazza-posts-sidebar-column"
+          className={`shrink-0 border-e border-neutral-300 ${sidebarOpen ? "w-[320px]" : "w-10"}`}
+        >
+          <PostsSidebar
+            user={user}
+            posts={posts}
+            folders={folders}
+            selectedFolder={selectedFolder}
+            selectedPostId={selectedPostId}
+            search={search}
+            setSearch={setSearch}
+            sidebarOpen={sidebarOpen}
+            toggleSidebar={() => setSidebarOpen((open) => !open)}
+            onSelectPost={selectPost}
+            onNewPost={startNewPost}
+          />
+        </aside>
+        <main id="wd-pazza-post-screen" className="min-w-0 flex-1 p-3">
+          {mode === "new" && (
+            <NewPostForm
+              cid={cid}
+              user={user}
+              folders={folders}
+              onCancel={showGlance}
+              onCreated={onPostCreated}
+            />
+          )}
+          {mode === "view" && selectedPost && (
+            <PostView
+              key={selectedPost._id}
+              user={user}
+              post={selectedPost}
+              folders={folders}
+              reloadPosts={reloadPosts}
+              onDeleted={onPostDeleted}
+            />
+          )}
+          {(mode === "glance" || (mode === "view" && !selectedPost)) && (
+            <ClassAtAGlance cid={cid} user={user} posts={posts} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

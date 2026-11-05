@@ -1,8 +1,8 @@
-// Placeholder until P1 builds QandA.tsx (plan Section 9, step 5).
-export default function Pazza() {
-  return (
-    <div id="wd-pazza">
-      <h2>Pazza</h2>
-    </div>
-  );
+// P1. Q&A screen (default Pazza screen).
+// key={cid} makes switching courses start from a clean state.
+import QandA from "./QandA";
+
+export default async function PazzaPage({ params }: { params: Promise<{ cid: string }> }) {
+  const { cid } = await params;
+  return <QandA key={cid} cid={cid} />;
 }
