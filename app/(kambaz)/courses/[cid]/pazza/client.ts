@@ -13,6 +13,7 @@ import postsJson from "./data/posts.json";
 import answersJson from "./data/answers.json";
 import followupsJson from "./data/followups.json";
 import type { User, Course, Folder, Post, Answer, Followup, Seed } from "./types";
+import { isInstructor } from "./permissions";
 
 // ---------- shared helpers ----------
 // Seed files store daysAgo + time so Today/Yesterday always have data.
@@ -122,10 +123,17 @@ export const deleteFolders = async (folderIds: string[]): Promise<void> => {
 // ===== P2: posts =====================================================
 // =====================================================================
 
-// TODO P2: apply the visibility rule (ALL, user in visibleTo,
-// "INSTRUCTORS" in visibleTo && isInstructor(user), or user is author).
-export const findPostsForCourse = async (cid: string, _user: User): Promise<Post[]> =>
-  posts.filter((p) => p.course === cid).map((p) => ({ ...p }));
+// A post is visible when it is open to the class, the viewer wrote it,
+// the viewer was named individually, or instructors were named and the
+// viewer is one.
+const canSee = (p: Post, user: User) =>
+  p.visibility === "ALL" ||
+  p.author === user._id ||
+  p.visibleTo.includes(user._id) ||
+  (p.visibleTo.includes("INSTRUCTORS") && isInstructor(user));
+
+export const findPostsForCourse = async (cid: string, user: User): Promise<Post[]> =>
+  posts.filter((p) => p.course === cid && canSee(p, user)).map((p) => ({ ...p }));
 
 export const createPost = async (
   post: Omit<Post, "_id" | "createdAt" | "views" | "viewedBy">
