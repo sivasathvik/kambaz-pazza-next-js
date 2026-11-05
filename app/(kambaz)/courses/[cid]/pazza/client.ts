@@ -80,7 +80,8 @@ export const findFoldersForCourse = async (cid: string): Promise<Folder[]> => {
     const base = Date.now();
     folders = [
       ...folders,
-      ...DEFAULT_FOLDERS.map((name, i) => ({ _id: `${base}${i}`, course: cid, name })),
+      // Distinct id pattern so these can never collide with newId() values.
+      ...DEFAULT_FOLDERS.map((name, i) => ({ _id: `F-${cid}-${base}-${i}`, course: cid, name })),
     ];
   }
   return folders.filter((f) => f.course === cid).map((f) => ({ ...f }));
