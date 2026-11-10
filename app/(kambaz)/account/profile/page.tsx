@@ -1,60 +1,94 @@
-import Link from "next/link";
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAccountContext, type User } from "../AccountContext";
+
+const input = "mb-2 w-full rounded border border-neutral-300 px-3 py-2";
 
 export default function Profile() {
+  const { currentUser, setCurrentUser } = useAccountContext();
+  const [profile, setProfile] = useState<User | null>(null);
+  const router = useRouter();
+  useEffect(() => {
+    if (!currentUser) {
+      router.push("/account/signin");
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProfile(currentUser);
+  }, [currentUser, router]);
+  const signout = () => {
+    setCurrentUser(null);
+    router.push("/account/signin");
+  };
+  if (!profile) return null;
   return (
     <div id="wd-profile-screen" className="max-w-sm">
       <h1 className="mb-3 text-2xl font-semibold">Profile</h1>
       <input
-        defaultValue="alice"
+        id="wd-username"
         placeholder="username"
-        className="wd-username mb-2 w-full rounded border border-neutral-300 px-3 py-2"
+        value={profile.username}
+        onChange={(e) => setProfile({ ...profile, username: e.target.value })}
+        className={`wd-username ${input}`}
       />
       <input
-        defaultValue="123"
+        id="wd-password"
         placeholder="password"
         type="password"
-        className="wd-password mb-2 w-full rounded border border-neutral-300 px-3 py-2"
+        value={profile.password}
+        onChange={(e) => setProfile({ ...profile, password: e.target.value })}
+        className={`wd-password ${input}`}
       />
       <input
-        defaultValue="Alice"
-        placeholder="First Name"
         id="wd-firstname"
-        className="mb-2 w-full rounded border border-neutral-300 px-3 py-2"
+        placeholder="First Name"
+        value={profile.firstName}
+        onChange={(e) => setProfile({ ...profile, firstName: e.target.value })}
+        className={input}
       />
       <input
-        defaultValue="Wonderland"
-        placeholder="Last Name"
         id="wd-lastname"
-        className="mb-2 w-full rounded border border-neutral-300 px-3 py-2"
+        placeholder="Last Name"
+        value={profile.lastName}
+        onChange={(e) => setProfile({ ...profile, lastName: e.target.value })}
+        className={input}
       />
       <input
-        defaultValue="2000-01-01"
-        type="date"
-        id="wd-dob"
-        className="mb-2 w-full rounded border border-neutral-300 px-3 py-2"
-      />
-      <input
-        defaultValue="alice@wonderland"
-        type="email"
         id="wd-email"
-        className="mb-2 w-full rounded border border-neutral-300 px-3 py-2"
+        type="email"
+        placeholder="Email"
+        value={profile.email}
+        onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+        className={input}
       />
       <select
-        defaultValue="FACULTY"
         id="wd-role"
-        className="mb-2 w-full rounded border border-neutral-300 bg-white px-3 py-2"
+        value={profile.role}
+        onChange={(e) => setProfile({ ...profile, role: e.target.value })}
+        className={`${input} bg-white`}
       >
         <option value="USER">User</option>
         <option value="ADMIN">Admin</option>
         <option value="FACULTY">Faculty</option>
         <option value="STUDENT">Student</option>
       </select>
-      <Link
-        href="/account/signin"
-        className="mb-2 block w-full rounded bg-red-600 px-3 py-2 text-center text-white no-underline"
+      <button
+        type="button"
+        id="wd-update-profile-btn"
+        onClick={() => setCurrentUser(profile)}
+        className="mb-2 block w-full rounded bg-blue-600 px-3 py-2 text-center text-white"
+      >
+        Update
+      </button>
+      <button
+        type="button"
+        id="wd-signout-btn"
+        onClick={signout}
+        className="mb-2 block w-full rounded bg-red-600 px-3 py-2 text-center text-white"
       >
         Sign out
-      </Link>
+      </button>
     </div>
   );
 }

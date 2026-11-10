@@ -16,13 +16,8 @@ const LINKS = [
   { href: "https://github.com/sivasathvik", id: "wd-github-link", label: "My GitHub", match: () => false },
 ] as const;
 
-const activeStyle = {
-  backgroundColor: "#2563eb",
-  color: "white",
-  borderRadius: "4px",
-  padding: "2px 8px",
-  textDecoration: "none",
-};
+const baseClass = "inline-block rounded px-2 py-0.5 text-blue-600 hover:underline";
+const activeClass = "inline-block rounded px-2 py-0.5 bg-blue-600 text-white no-underline";
 
 export default function TOC() {
   const pathname = usePathname() ?? "";
@@ -33,7 +28,7 @@ export default function TOC() {
         <br />
         <i>Build it, break it, fix it.</i>
       </div>
-      <ul id="wd-toc">
+      <ul id="wd-toc" className="flex flex-col gap-1 list-none p-0">
         {LINKS.map((link) => {
           const active = link.match(pathname);
           return (
@@ -41,7 +36,7 @@ export default function TOC() {
               <Link
                 href={link.href}
                 id={link.id}
-                style={active ? activeStyle : undefined}
+                className={active ? activeClass : baseClass}
                 aria-current={active ? "page" : undefined}
               >
                 {link.label}
