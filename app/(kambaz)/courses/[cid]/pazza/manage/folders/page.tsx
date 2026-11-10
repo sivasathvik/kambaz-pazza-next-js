@@ -1,9 +1,10 @@
 "use client";
 // P1. Manage Folders Screen (MFS): add one folder, edit (Save/Cancel), delete selected.
 // Empty and duplicate names (case-insensitive, within this course) are ignored.
-import { useCallback, useEffect, useState } from "react";
+// Phase 2: folders come from store/foldersStore.ts; its actions call client.ts.
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import * as client from "../../client";
+import { useFoldersStore } from "../../store/foldersStore";
 import type { Folder } from "../../types";
 
 const isDuplicate = (folders: Folder[], name: string, exceptId?: string) =>
@@ -11,43 +12,35 @@ const isDuplicate = (folders: Folder[], name: string, exceptId?: string) =>
 
 export default function ManageFoldersPage() {
   const { cid } = useParams<{ cid: string }>();
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const folders = useFoldersStore((s) => s.folders);
+  const loadFolders = useFoldersStore((s) => s.loadFolders);
+  const addFolderToStore = useFoldersStore((s) => s.addFolder);
+  const renameFolder = useFoldersStore((s) => s.renameFolder);
+  const removeFolders = useFoldersStore((s) => s.removeFolders);
   const [newName, setNewName] = useState("");
   const [message, setMessage] = useState("");
   const [checked, setChecked] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
 
-  const loadFolders = useCallback(async () => {
-    setFolders(await client.findFoldersForCourse(cid));
-  }, [cid]);
-
   useEffect(() => {
-    let active = true;
-    client.findFoldersForCourse(cid).then((f) => {
-      if (active) setFolders(f);
-    });
-    return () => {
-      active = false;
-    };
-  }, [cid]);
+    loadFolders(cid);
+  }, [cid, loadFolders]);
 
   const addFolder = async () => {
     const name = newName.trim();
     if (!name) return setMessage("Enter a folder name.");
     if (isDuplicate(folders, name)) return setMessage(`A folder named "${name}" already exists.`);
-    await client.createFolder(cid, name);
+    await addFolderToStore(cid, name);
     setNewName("");
     setMessage("");
-    await loadFolders();
   };
 
   const deleteSelected = async () => {
     if (checked.length === 0) return;
-    await client.deleteFolders(checked);
-    setChecked([]);
+    await removeFolders(checked);
     if (editingId && checked.includes(editingId)) setEditingId(null);
-    await loadFolders();
+    setChecked([]);
   };
 
   const startEdit = (f: Folder) => {
@@ -65,9 +58,8 @@ export default function ManageFoldersPage() {
     const name = editName.trim();
     if (!name) return setMessage("Folder name can't be empty.");
     if (isDuplicate(folders, name, editingId)) return setMessage(`A folder named "${name}" already exists.`);
-    await client.updateFolder(editingId, name);
+    await renameFolder(editingId, name);
     cancelEdit();
-    await loadFolders();
   };
 
   const toggleChecked = (id: string) =>
