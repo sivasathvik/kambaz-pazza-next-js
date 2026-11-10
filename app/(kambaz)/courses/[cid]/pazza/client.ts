@@ -4,10 +4,13 @@
 //  - Every function is async, and components always `await` them (Phase 3 swaps in axios).
 //  - Find functions return copies, never the in-memory arrays themselves.
 //  - Phase 1 has no re-render on change: after create/update/delete, call the find function again.
+//    Phase 2: Zustand stores (pazza/store/*) call these functions and keep the result.
 //  - New ids in Phase 1: Date.now().toString().
 //  - Only edit YOUR section (P1 / P2 / P3).
 
-import * as db from "../../../database";
+import { useCoursesStore } from "../../../store/coursesStore";
+import { useUsersStore } from "../../../store/usersStore";
+import { useEnrollmentsStore } from "../../../store/enrollmentsStore";
 import foldersJson from "./data/folders.json";
 import postsJson from "./data/posts.json";
 import answersJson from "./data/answers.json";
@@ -48,27 +51,30 @@ let followups: Followup[] = fromSeed<Followup>(followupsJson as Seed<Followup>[]
 // ===== P1: users, course & folders ===================================
 // =====================================================================
 
-// TEMP (removed in Phase 2, replaced by useAccountContext()).
-// Change the id to test: "123" STUDENT, "678" FACULTY, "456" TA, "999" ADMIN.
-const CURRENT_USER_ID = "678";
-export const getCurrentUser = async (): Promise<User> => {
-  const u = db.users.find((x) => x._id === CURRENT_USER_ID)!;
-  return publicUser(u);
-};
+// Phase 2: the signed-in user comes from A4's AccountContext (see useCurrentUser.ts),
+// so getCurrentUser() is gone. Courses, users and enrollments are read from A4's
+// Kambaz Zustand stores, so courses added on the Dashboard and enroll/unenroll
+// changes show up in Pazza too. (Phase 3 turns these into axios calls.)
 
 export const findCourse = async (cid: string): Promise<Course | undefined> => {
-  const c = db.courses.find((x) => x._id === cid);
+  const c = useCoursesStore.getState().courses.find((x) => x._id === cid);
   return c ? ({ ...c } as Course) : undefined;
 };
 
 export const findUserById = async (userId: string): Promise<User | undefined> => {
-  const u = db.users.find((x) => x._id === userId);
+  const u = useUsersStore.getState().users.find((x) => x._id === userId);
   return u ? publicUser(u) : undefined;
 };
 
 export const findUsersForCourse = async (cid: string): Promise<User[]> => {
-  const ids = db.enrollments.filter((e) => e.course === cid).map((e) => e.user);
-  return db.users.filter((u) => ids.includes(u._id)).map(publicUser);
+  const ids = useEnrollmentsStore
+    .getState()
+    .enrollments.filter((e) => e.course === cid)
+    .map((e) => e.user);
+  return useUsersStore
+    .getState()
+    .users.filter((u) => ids.includes(u._id))
+    .map(publicUser);
 };
 
 export const DEFAULT_FOLDERS = [

@@ -7,25 +7,29 @@
 //   search          text in the search box
 // It also loads the course's folders and the posts the user can see, and hands out
 // reloadPosts() so P2/P3 components refresh after create/update/delete (Phase 1 rule).
-// Phase 2: posts/folders move into Zustand stores; this file shrinks but props stay similar.
+// Phase 2: folders + selectedFolder now live in store/foldersStore.ts (P1).
+// Posts move into P2's postsStore later; the props passed down stay the same.
 import { useCallback, useEffect, useState } from "react";
 import * as client from "./client";
 import useCurrentUser from "./useCurrentUser";
+import { useFoldersStore } from "./store/foldersStore";
 import FolderFilters from "./FolderFilters";
 import PostsSidebar from "./PostsSidebar";
 import NewPostForm from "./NewPostForm";
 import ClassAtAGlance from "./ClassAtAGlance";
 import PostView from "./PostView";
-import type { Folder, Post } from "./types";
+import type { Post } from "./types";
 
 export type Mode = "glance" | "view" | "new";
 
 export default function QandA({ cid }: { cid: string }) {
   const user = useCurrentUser();
-  const [folders, setFolders] = useState<Folder[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
 
-  const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
+  const folders = useFoldersStore((s) => s.folders);
+  const selectedFolder = useFoldersStore((s) => s.selectedFolder);
+  const setSelectedFolder = useFoldersStore((s) => s.setSelectedFolder);
+  const loadFolders = useFoldersStore((s) => s.loadFolders);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("glance");
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -37,16 +41,10 @@ export default function QandA({ cid }: { cid: string }) {
     setPosts(await client.findPostsForCourse(cid, user));
   }, [cid, user]);
 
-  // Initial loads. (Folders are re-read on every visit, so Manage Folders changes show up.)
+  // Folders come from the store; loading a different course resets the folder filter.
   useEffect(() => {
-    let active = true;
-    client.findFoldersForCourse(cid).then((f) => {
-      if (active) setFolders(f);
-    });
-    return () => {
-      active = false;
-    };
-  }, [cid]);
+    loadFolders(cid);
+  }, [cid, loadFolders]);
 
   useEffect(() => {
     if (!user) return;
