@@ -177,8 +177,15 @@ export const incrementViews = async (postId: string, userId: string): Promise<vo
 // ===== P3: answers & follow-ups ======================================
 // =====================================================================
 
+// Oldest first, so answers and replies read top to bottom in order.
+const byCreatedAt = <T extends { createdAt: string }>(a: T, b: T) =>
+  new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+
 export const findAnswersForPost = async (postId: string): Promise<Answer[]> =>
-  answers.filter((a) => a.post === postId).map((a) => ({ ...a }));
+  answers
+    .filter((a) => a.post === postId)
+    .map((a) => ({ ...a }))
+    .sort(byCreatedAt);
 
 // For Class at a Glance counts.
 export const findAnswersForCourse = async (cid: string): Promise<Answer[]> => {
@@ -202,7 +209,10 @@ export const deleteAnswer = async (answerId: string): Promise<void> => {
 };
 
 export const findFollowupsForPost = async (postId: string): Promise<Followup[]> =>
-  followups.filter((f) => f.post === postId).map((f) => ({ ...f }));
+  followups
+    .filter((f) => f.post === postId)
+    .map((f) => ({ ...f }))
+    .sort(byCreatedAt);
 
 // Set parent for replies (null for a top-level discussion).
 export const createFollowup = async (

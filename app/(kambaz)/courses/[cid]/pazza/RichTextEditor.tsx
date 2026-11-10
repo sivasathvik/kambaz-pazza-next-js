@@ -33,7 +33,15 @@ export default function RichTextEditor({
 }) {
   return (
     <div id={id}>
-      <ReactQuill theme="snow" value={value} onChange={onChange} placeholder={placeholder} />
+      {/* useSemanticHTML={false}: Quill 2's semantic HTML turns every space into
+          &nbsp;, so saved text could never wrap. Plain editor HTML keeps real spaces. */}
+      <ReactQuill
+        theme="snow"
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        useSemanticHTML={false}
+      />
     </div>
   );
 }
