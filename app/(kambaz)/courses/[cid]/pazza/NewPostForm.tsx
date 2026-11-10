@@ -17,6 +17,12 @@ export interface NewPostFormProps {
   onCreated: (post: Post) => Promise<void>; // QandA reloads, selects and shows the post
 }
 
+function Err({ show, children }: { show: boolean; children: string }) {
+  return show && children ? (
+    <p className="mt-1 text-xs text-red-600">{children}</p>
+  ) : null;
+}
+
 export default function NewPostForm({
   cid,
   user,
@@ -75,11 +81,6 @@ export default function NewPostForm({
       setSaving(false);
     }
   };
-
-  const Err = ({ children }: { children: string }) =>
-    showErrors && children ? (
-      <p className="mt-1 text-xs text-red-600">{children}</p>
-    ) : null;
 
   const legend = "mb-1 block text-sm font-semibold";
   const box = "rounded border border-neutral-300 p-3";
@@ -165,7 +166,7 @@ export default function NewPostForm({
             ))}
           </div>
         )}
-        <Err>{errors.audience}</Err>
+        <Err show={showErrors}>{errors.audience}</Err>
       </fieldset>
 
       <fieldset className={`mb-3 ${box}`}>
@@ -192,7 +193,7 @@ export default function NewPostForm({
             Manage and reorder folders
           </Link>
         )}
-        <Err>{errors.folders}</Err>
+        <Err show={showErrors}>{errors.folders}</Err>
       </fieldset>
 
       <div className="mb-3">
@@ -212,7 +213,7 @@ export default function NewPostForm({
         <p className="mt-1 text-xs text-neutral-500">
           {summary.length} of 100 characters
         </p>
-        <Err>{errors.summary}</Err>
+        <Err show={showErrors}>{errors.summary}</Err>
       </div>
 
       <div className="mb-3">
@@ -225,7 +226,7 @@ export default function NewPostForm({
           onChange={setDetails}
           placeholder="Add more detail to your post"
         />
-        <Err>{errors.details}</Err>
+        <Err show={showErrors}>{errors.details}</Err>
       </div>
 
       <div className="flex gap-2">
