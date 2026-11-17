@@ -4,36 +4,36 @@
 // A discussion has parent: null; a reply's parent is the id of what it answers.
 // FollowupItem renders itself for its children (recursive), so nesting is unlimited.
 // Resolved/Unresolved, Edit and Delete: instructors and the author (canEdit).
+// Phase 2: follow-ups live in store/followupsStore.ts; its actions call client.ts.
 import { useEffect, useState } from "react";
-import * as client from "./client";
+import { useFollowupsStore } from "./store/followupsStore";
 import { canEdit } from "./permissions";
 import ActionsMenu from "./ActionsMenu";
 import useAuthors, { authorName } from "./useAuthors";
 import { formatTimestamp } from "./utils/timestamps";
 import type { Followup, Post, User } from "./types";
 
+const NO_FOLLOWUPS: Followup[] = [];
+
 export default function Followups({ post, user }: { post: Post; user: User }) {
-  const [followups, setFollowups] = useState<Followup[]>([]);
+  const storePostId = useFollowupsStore((s) => s.postId);
+  const storeFollowups = useFollowupsStore((s) => s.followups);
+  const loadFollowups = useFollowupsStore((s) => s.loadFollowups);
+  const addFollowup = useFollowupsStore((s) => s.addFollowup);
+  // Only show follow-ups once the store holds this post's follow-ups.
+  const followups = storePostId === post._id ? storeFollowups : NO_FOLLOWUPS;
   const [text, setText] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let active = true;
-    client.findFollowupsForPost(post._id).then((f) => {
-      if (active) setFollowups(f);
-    });
-    return () => {
-      active = false;
-    };
-  }, [post._id]);
-
-  const reload = async () => setFollowups(await client.findFollowupsForPost(post._id));
+    loadFollowups(post._id);
+  }, [post._id, loadFollowups]);
   const authors = useAuthors(followups.map((f) => f.author));
   const discussions = followups.filter((f) => f.parent === null);
 
   const start = async () => {
     if (!text.trim()) return setError("Write something before posting.");
-    await client.createFollowup({
+    await addFollowup({
       post: post._id,
       parent: null,
       author: user._id,
@@ -42,7 +42,6 @@ export default function Followups({ post, user }: { post: Post; user: User }) {
     });
     setText("");
     setError("");
-    await reload();
   };
 
   return (
@@ -61,7 +60,6 @@ export default function Followups({ post, user }: { post: Post; user: User }) {
           all={followups}
           user={user}
           authors={authors}
-          reload={reload}
         />
       ))}
 
@@ -96,14 +94,15 @@ function FollowupItem({
   all,
   user,
   authors,
-  reload,
 }: {
   followup: Followup;
   all: Followup[];
   user: User;
   authors: Record<string, User>;
-  reload: () => Promise<void>;
 }) {
+  const addFollowup = useFollowupsStore((s) => s.addFollowup);
+  const editFollowup = useFollowupsStore((s) => s.editFollowup);
+  const removeFollowup = useFollowupsStore((s) => s.removeFollowup);
   const isDiscussion = followup.parent === null;
   const children = all.filter((f) => f.parent === followup._id);
   const allowed = canEdit(user, followup);
@@ -116,8 +115,7 @@ function FollowupItem({
 
   const setResolved = async (resolved: boolean) => {
     if (!allowed || resolved === followup.resolved) return;
-    await client.updateFollowup({ ...followup, resolved });
-    await reload();
+    await editFollowup({ ...followup, resolved });
   };
 
   const startEdit = () => {
@@ -127,19 +125,17 @@ function FollowupItem({
   };
   const save = async () => {
     if (!editText.trim()) return setEditError("Text can't be empty.");
-    await client.updateFollowup({ ...followup, text: editText.trim() });
+    await editFollowup({ ...followup, text: editText.trim() });
     setEditing(false);
-    await reload();
   };
   const remove = async () => {
     const what = isDiscussion ? "discussion" : "reply";
     if (!window.confirm(`Delete this ${what} and all of its replies?`)) return;
-    await client.deleteFollowup(followup._id);
-    await reload();
+    await removeFollowup(followup._id);
   };
   const sendReply = async () => {
     if (!reply.trim()) return setReplyError("Write a reply first.");
-    await client.createFollowup({
+    await addFollowup({
       post: followup.post,
       parent: followup._id,
       author: user._id,
@@ -148,7 +144,6 @@ function FollowupItem({
     });
     setReply("");
     setReplyError("");
-    await reload();
   };
 
   return (
@@ -232,7 +227,7 @@ function FollowupItem({
       )}
 
       {children.map((c) => (
-        <FollowupItem key={c._id} followup={c} all={all} user={user} authors={authors} reload={reload} />
+        <FollowupItem key={c._id} followup={c} all={all} user={user} authors={authors} />
       ))}
 
       <div className="mt-2">
