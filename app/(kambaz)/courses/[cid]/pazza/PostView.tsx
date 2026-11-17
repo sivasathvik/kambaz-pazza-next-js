@@ -4,8 +4,10 @@
 // Edit + Actions (instructors and the author), then Answers (questions only)
 // and follow-up discussions.
 // QandA renders this with key={post._id}, so state resets when another post opens.
+// Phase 2: views, edit and delete go through P2's store/postsStore.ts, so the
+// posts list updates by itself (no reloadPosts needed).
 import { useEffect, useRef, useState } from "react";
-import * as client from "./client";
+import { usePostsStore } from "./store/postsStore";
 import { canEdit } from "./permissions";
 import RichTextEditor, { isEditorEmpty } from "./RichTextEditor";
 import ActionsMenu from "./ActionsMenu";
@@ -19,11 +21,14 @@ export interface PostViewProps {
   user: User;
   post: Post;
   folders: Folder[];
-  reloadPosts: () => Promise<void>; // call after edit / view count change
+  reloadPosts: () => Promise<void>; // Phase 1 only; kept so QandA's props don't change
   onDeleted: () => Promise<void>; // QandA reloads and returns to Class at a Glance
 }
 
-export default function PostView({ user, post, folders, reloadPosts, onDeleted }: PostViewProps) {
+export default function PostView({ user, post, folders, onDeleted }: PostViewProps) {
+  const markViewed = usePostsStore((s) => s.markViewed);
+  const editPost = usePostsStore((s) => s.editPost);
+  const removePost = usePostsStore((s) => s.removePost);
   const authors = useAuthors([post.author]);
   const allowed = canEdit(user, post);
 
@@ -38,8 +43,8 @@ export default function PostView({ user, post, folders, reloadPosts, onDeleted }
   useEffect(() => {
     if (counted.current) return;
     counted.current = true;
-    client.incrementViews(post._id, user._id).then(() => reloadPosts());
-  }, [post._id, user._id, reloadPosts]);
+    markViewed(post._id, user._id);
+  }, [post._id, user._id, markViewed]);
 
   const folderNames = post.folders
     .map((id) => folders.find((f) => f._id === id)?.name)
@@ -59,14 +64,13 @@ export default function PostView({ user, post, folders, reloadPosts, onDeleted }
     };
     setErrors(next);
     if (next.summary || next.details) return;
-    await client.updatePost({ ...post, summary: summary.trim(), details });
-    await reloadPosts();
+    await editPost({ ...post, summary: summary.trim(), details });
     setEditing(false);
   };
 
   const remove = async () => {
     if (!window.confirm("Delete this post? Its answers and follow-ups will be deleted too.")) return;
-    await client.deletePost(post._id);
+    await removePost(post._id);
     await onDeleted();
   };
 

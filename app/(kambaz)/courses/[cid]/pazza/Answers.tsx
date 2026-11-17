@@ -5,8 +5,9 @@
 //    A student sees the editor while the question has no student answer.
 //  - Instructor answers: only instructors can edit/delete.
 //    An instructor sees the editor while the question has no instructor answer.
+// Phase 2: answers live in store/answersStore.ts; its actions call client.ts.
 import { useEffect, useState } from "react";
-import * as client from "./client";
+import { useAnswersStore } from "./store/answersStore";
 import { canEdit, isInstructor } from "./permissions";
 import RichTextEditor, { isEditorEmpty } from "./RichTextEditor";
 import ActionsMenu from "./ActionsMenu";
@@ -15,28 +16,25 @@ import { formatTimestamp } from "./utils/timestamps";
 import type { Answer, Post, User } from "./types";
 
 type Role = Answer["authorRole"];
+const NO_ANSWERS: Answer[] = [];
 
 export default function Answers({ post, user }: { post: Post; user: User }) {
-  const [answers, setAnswers] = useState<Answer[]>([]);
+  const storePostId = useAnswersStore((s) => s.postId);
+  const storeAnswers = useAnswersStore((s) => s.answers);
+  const loadAnswers = useAnswersStore((s) => s.loadAnswers);
+  // Only show answers once the store holds this post's answers.
+  const answers = storePostId === post._id ? storeAnswers : NO_ANSWERS;
 
   useEffect(() => {
-    let active = true;
-    client.findAnswersForPost(post._id).then((a) => {
-      if (active) setAnswers(a);
-    });
-    return () => {
-      active = false;
-    };
-  }, [post._id]);
-
-  const reload = async () => setAnswers(await client.findAnswersForPost(post._id));
+    loadAnswers(post._id);
+  }, [post._id, loadAnswers]);
   const authors = useAuthors(answers.map((a) => a.author));
   const instructor = isInstructor(user);
 
   const studentAnswers = answers.filter((a) => a.authorRole === "STUDENT");
   const instructorAnswers = answers.filter((a) => a.authorRole === "INSTRUCTOR");
 
-  const sectionProps = { post, user, authors, reload };
+  const sectionProps = { post, user, authors };
   return (
     <div id="wd-pazza-answers">
       <AnswerSection
@@ -63,7 +61,6 @@ function AnswerSection({
   post,
   user,
   authors,
-  reload,
   role,
   title,
   answers,
@@ -73,7 +70,6 @@ function AnswerSection({
   post: Post;
   user: User;
   authors: Record<string, User>;
-  reload: () => Promise<void>;
   role: Role;
   title: string;
   answers: Answer[];
@@ -81,15 +77,15 @@ function AnswerSection({
   showComposer: boolean;
 }) {
   const slug = role.toLowerCase();
+  const addAnswer = useAnswersStore((s) => s.addAnswer);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
 
   const submit = async () => {
     if (isEditorEmpty(text)) return setError("Write an answer before submitting.");
-    await client.createAnswer({ post: post._id, author: user._id, authorRole: role, text });
+    await addAnswer({ post: post._id, author: user._id, authorRole: role, text });
     setText("");
     setError("");
-    await reload();
   };
 
   return (
@@ -108,7 +104,6 @@ function AnswerSection({
           answer={a}
           author={authors[a.author]}
           allowed={canModify(a)}
-          reload={reload}
         />
       ))}
 
@@ -140,13 +135,13 @@ function AnswerItem({
   answer,
   author,
   allowed,
-  reload,
 }: {
   answer: Answer;
   author?: User;
   allowed: boolean;
-  reload: () => Promise<void>;
 }) {
+  const editAnswer = useAnswersStore((s) => s.editAnswer);
+  const removeAnswer = useAnswersStore((s) => s.removeAnswer);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(answer.text);
   const [error, setError] = useState("");
@@ -158,14 +153,12 @@ function AnswerItem({
   };
   const save = async () => {
     if (isEditorEmpty(text)) return setError("The answer can't be empty.");
-    await client.updateAnswer({ ...answer, text });
+    await editAnswer({ ...answer, text });
     setEditing(false);
-    await reload();
   };
   const remove = async () => {
     if (!window.confirm("Delete this answer?")) return;
-    await client.deleteAnswer(answer._id);
-    await reload();
+    await removeAnswer(answer._id);
   };
 
   return (
