@@ -10,9 +10,9 @@
 // Phase 2: folders + selectedFolder now live in store/foldersStore.ts (P1).
 // Posts move into P2's postsStore later; the props passed down stay the same.
 import { useCallback, useEffect, useState } from "react";
-import * as client from "./client";
 import useCurrentUser from "./useCurrentUser";
 import { useFoldersStore } from "./store/foldersStore";
+import { usePostsStore } from "./store/postsStore";
 import FolderFilters from "./FolderFilters";
 import PostsSidebar from "./PostsSidebar";
 import NewPostForm from "./NewPostForm";
@@ -24,22 +24,26 @@ export type Mode = "glance" | "view" | "new";
 
 export default function QandA({ cid }: { cid: string }) {
   const user = useCurrentUser();
-  const [posts, setPosts] = useState<Post[]>([]);
 
   const folders = useFoldersStore((s) => s.folders);
   const selectedFolder = useFoldersStore((s) => s.selectedFolder);
   const setSelectedFolder = useFoldersStore((s) => s.setSelectedFolder);
   const loadFolders = useFoldersStore((s) => s.loadFolders);
-  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+
+  const posts = usePostsStore((s) => s.posts);
+  const selectedPostId = usePostsStore((s) => s.selectedPostId);
+  const setSelectedPostId = usePostsStore((s) => s.setSelectedPostId);
+  const search = usePostsStore((s) => s.search);
+  const setSearch = usePostsStore((s) => s.setSearch);
+  const loadPosts = usePostsStore((s) => s.loadPosts);
   const [mode, setMode] = useState<Mode>("glance");
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [search, setSearch] = useState("");
 
   // Call after any post create/update/delete (Phase 1 has no automatic re-render).
   const reloadPosts = useCallback(async () => {
     if (!user) return;
-    setPosts(await client.findPostsForCourse(cid, user));
-  }, [cid, user]);
+    await loadPosts(cid, user);
+  }, [cid, user, loadPosts]);
 
   // Folders come from the store; loading a different course resets the folder filter.
   useEffect(() => {
@@ -48,14 +52,8 @@ export default function QandA({ cid }: { cid: string }) {
 
   useEffect(() => {
     if (!user) return;
-    let active = true;
-    client.findPostsForCourse(cid, user).then((p) => {
-      if (active) setPosts(p);
-    });
-    return () => {
-      active = false;
-    };
-  }, [cid, user]);
+    loadPosts(cid, user);
+  }, [cid, user, loadPosts]);
 
   // ----- actions passed to children -----
   const selectPost = (postId: string) => {
