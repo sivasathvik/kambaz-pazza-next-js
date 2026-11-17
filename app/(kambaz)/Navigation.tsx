@@ -16,6 +16,9 @@ const LINKS = [
   { label: "History", path: "/history", id: "wd-history-link", icon: IoCalendarOutline },
 ] as const;
 
+const tile =
+  "flex flex-col items-center gap-1 px-1 py-2.5 text-[11px] leading-tight no-underline transition-colors";
+
 export default function KambazNavigation() {
   const pathname = usePathname() ?? "";
   const accountActive = pathname.includes("/account");
@@ -23,38 +26,41 @@ export default function KambazNavigation() {
   return (
     <nav
       id="wd-kambaz-navigation"
-      className="fixed bottom-0 top-0 z-20 hidden w-[120px] bg-black md:block"
+      className="fixed bottom-0 top-0 z-20 hidden w-[92px] flex-col overflow-y-auto bg-black md:flex"
     >
       <a
         href="https://www.northeastern.edu/"
         id="wd-neu-link"
         target="_blank"
         rel="noreferrer"
-        className="block bg-black py-3 text-center"
+        className="flex items-center justify-center py-4"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/images/NEU.png"
-          width={75}
-          height={75}
+          width={44}
+          height={44}
           alt="Northeastern University"
-          className="mx-auto"
         />
       </a>
+
       <Link
         href="/account"
         id="wd-account-link"
-        className={`block py-3 text-center text-sm no-underline ${
-          accountActive ? "bg-white text-red-600" : "bg-black text-white"
+        className={`${tile} ${
+          accountActive
+            ? "bg-white font-medium text-red-700"
+            : "text-white hover:bg-neutral-800"
         }`}
       >
         <FaRegCircleUser
-          className={`inline-block text-3xl ${
-            accountActive ? "text-red-600" : "text-white"
+          className={`text-[22px] ${
+            accountActive ? "text-red-700" : "text-white"
           }`}
-        /> <br />
-        Account
+        />
+        <span>Account</span>
       </Link>
+
       {LINKS.map((link) => {
         const active =
           link.label === "Courses"
@@ -66,23 +72,25 @@ export default function KambazNavigation() {
             key={link.label}
             href={link.path}
             id={link.id}
-            className={`block py-3 text-center text-sm no-underline ${
-              active ? "bg-white text-red-600" : "bg-black text-white"
+            className={`${tile} ${
+              active
+                ? "bg-white font-medium text-red-700"
+                : "text-white hover:bg-neutral-800"
             }`}
           >
-            <Icon className="inline-block text-3xl text-red-500" /> <br />
-            {link.label}
+            <Icon className="text-[22px] text-red-600" />
+            <span>{link.label}</span>
           </Link>
         );
       })}
+
       <Link
         href="/labs"
         id="wd-ai-nav-help"
-        className="block bg-black py-3 text-center text-sm text-white no-underline"
+        className={`${tile} mt-auto text-white hover:bg-neutral-800`}
       >
-        <FaCircleQuestion className="inline-block text-3xl text-red-600" />
-        <br />
-        Help
+        <FaCircleQuestion className="text-[22px] text-red-600" />
+        <span>Help</span>
       </Link>
     </nav>
   );
