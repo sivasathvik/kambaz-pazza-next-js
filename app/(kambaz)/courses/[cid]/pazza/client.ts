@@ -15,7 +15,6 @@ import postsJson from "./data/posts.json";
 import answersJson from "./data/answers.json";
 import followupsJson from "./data/followups.json";
 import type { User, Course, Folder, Post, Answer, Followup, Seed } from "./types";
-import { isInstructor } from "./permissions";
 
 // ---------- shared helpers ----------
 // One shared axios instance, so the session cookie is always sent (plan Section 11).
@@ -98,75 +97,50 @@ export const deleteFolders = async (folderIds: string[]): Promise<void> => {
   for (const id of folderIds) {
     await axiosWithCredentials.delete(`${API}/pazza/folders/${id}`);
   }
-  // TEMP until P2 moves posts to the server: posts still live in this file,
-  // so apply the same rule to them. Remove this block in P2's Phase 3 PR.
-  const affected = posts.filter((p) => p.folders.some((id) => folderIds.includes(id)));
-  const otherByCourse: Record<string, string> = {};
-  for (const course of new Set(affected.map((p) => p.course))) {
-    const courseFolders = await findFoldersForCourse(course);
-    let other = courseFolders.find((f) => f.name === "other");
-    if (!other) other = await createFolder(course, "other");
-    otherByCourse[course] = other._id;
-  }
-  posts = posts.map((p) => {
-    if (!p.folders.some((id) => folderIds.includes(id))) return p;
-    const remaining = p.folders.filter((id) => !folderIds.includes(id));
-    return { ...p, folders: remaining.length ? remaining : [otherByCourse[p.course]] };
-  });
 };
 
 // =====================================================================
 // ===== P2: posts =====================================================
 // =====================================================================
 
-// A post is visible when it is open to the class, the viewer wrote it,
-// the viewer was named individually, or instructors were named and the
-// viewer is one.
-const canSee = (p: Post, user: User) =>
-  p.visibility === "ALL" ||
-  p.author === user._id ||
-  p.visibleTo.includes(user._id) ||
-  (p.visibleTo.includes("INSTRUCTORS") && isInstructor(user));
+// The server applies the visibility rule using the session user, so the
+// browser no longer needs canSee. Same parameters as Phase 1, so no
+// component changes; _user is ignored because the server reads the session.
+export const findPostsForCourse = async (cid: string, _user?: User): Promise<Post[]> => {
+  const { data } = await axiosWithCredentials.get(`${API}/courses/${cid}/pazza/posts`);
+  return data;
+};
 
-export const findPostsForCourse = async (cid: string, user: User): Promise<Post[]> =>
-  posts.filter((p) => p.course === cid && canSee(p, user)).map((p) => ({ ...p }));
-
+// The server sets _id, createdAt, views, viewedBy and the author.
 export const createPost = async (
   post: Omit<Post, "_id" | "createdAt" | "views" | "viewedBy">
 ): Promise<Post> => {
-  const newPost: Post = {
-    ...post,
-    _id: newId(),
-    views: 0,
-    viewedBy: [],
-    createdAt: new Date().toISOString(),
-  };
-  posts = [newPost, ...posts];
-  return { ...newPost };
+  const { data } = await axiosWithCredentials.post(
+    `${API}/courses/${post.course}/pazza/posts`,
+    post
+  );
+  return data;
 };
 
 export const updatePost = async (post: Post): Promise<Post> => {
-  posts = posts.map((p) => (p._id === post._id ? { ...p, ...post } : p));
-  return { ...post };
+  const { data } = await axiosWithCredentials.put(
+    `${API}/pazza/posts/${post._id}`,
+    post
+  );
+  return data;
 };
 
-// Also deletes the post's answers and follow-ups (calls P3's functions).
+// The server already deletes the post's answers and follow-ups, but P3's
+// data still lives in this file, so keep calling their functions until
+// P3 has switched to the server too.
 export const deletePost = async (postId: string): Promise<void> => {
-  posts = posts.filter((p) => p._id !== postId);
+  await axiosWithCredentials.delete(`${API}/pazza/posts/${postId}`);
   for (const a of await findAnswersForPost(postId)) await deleteAnswer(a._id);
   for (const f of await findFollowupsForPost(postId)) await deleteFollowup(f._id);
 };
 
-export const incrementViews = async (postId: string, userId: string): Promise<void> => {
-  posts = posts.map((p) =>
-    p._id === postId
-      ? {
-          ...p,
-          views: p.views + 1,
-          viewedBy: p.viewedBy.includes(userId) ? p.viewedBy : [...p.viewedBy, userId],
-        }
-      : p
-  );
+export const incrementViews = async (postId: string, _userId?: string): Promise<void> => {
+  await axiosWithCredentials.put(`${API}/pazza/posts/${postId}/view`);
 };
 
 // =====================================================================
