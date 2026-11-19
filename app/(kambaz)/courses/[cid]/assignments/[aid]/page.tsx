@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import * as client from "../../../client";
 import {
   emptyAssignment,
   useAssignmentsStore,
@@ -12,22 +13,51 @@ export default function AssignmentEditor() {
   const { cid, aid } = useParams();
   const courseId = String(cid);
   const assignmentId = String(aid);
+  const isNew = assignmentId === "new";
   const router = useRouter();
   const findAssignment = useAssignmentsStore((state) => state.findAssignment);
+  const setAssignments = useAssignmentsStore((state) => state.setAssignments);
   const addAssignment = useAssignmentsStore((state) => state.addAssignment);
   const updateAssignment = useAssignmentsStore(
     (state) => state.updateAssignment,
   );
-  const existing = findAssignment(assignmentId);
-  const [assignment, setAssignment] = useState<Assignment>(
-    () => existing ?? { ...emptyAssignment, course: courseId },
+  // use the cached copy if the list was already loaded; otherwise fetch below
+  const [assignment, setAssignment] = useState<Assignment | null>(() =>
+    isNew
+      ? { ...emptyAssignment, course: courseId }
+      : findAssignment(assignmentId) ?? null,
   );
+  const [notFound, setNotFound] = useState(false);
+  useEffect(() => {
+    if (assignment) return;
+    const load = async () => {
+      const list: Assignment[] = await client.findAssignmentsForCourse(courseId);
+      setAssignments(list);
+      const found = list.find((a) => a._id === assignmentId);
+      if (found) setAssignment(found);
+      else setNotFound(true);
+    };
+    load();
+  }, [assignment, assignmentId, courseId, setAssignments]);
   const listUrl = `/courses/${courseId}/assignments`;
-  const save = () => {
-    if (existing) updateAssignment(assignment);
-    else addAssignment({ ...assignment, course: courseId });
+  const save = async () => {
+    if (!assignment) return;
+    if (isNew) {
+      const created = await client.createAssignmentForCourse(courseId, assignment);
+      addAssignment(created);
+    } else {
+      const saved = await client.updateAssignment(assignment);
+      updateAssignment(saved);
+    }
     router.push(listUrl);
   };
+  if (!assignment) {
+    return (
+      <p id="wd-assignment-loading">
+        {notFound ? "Assignment not found." : "Loading…"}
+      </p>
+    );
+  }
   return (
     <div id="wd-assignments-editor" className="max-w-3xl">
       <div className="mb-4">
@@ -43,7 +73,7 @@ export default function AssignmentEditor() {
           className="w-full rounded border border-neutral-300 px-3 py-2 text-sm"
         />
         <p id="wd-assignment-id" className="mt-1 text-sm text-neutral-600">
-          Assignment id: {existing ? assignmentId : "new"}
+          Assignment id: {isNew ? "new" : assignmentId}
         </p>
       </div>
       <div className="mb-4">

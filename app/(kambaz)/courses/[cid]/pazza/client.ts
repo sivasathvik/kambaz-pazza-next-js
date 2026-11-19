@@ -5,13 +5,12 @@
 //  - Find functions return copies, never the in-memory arrays themselves.
 //  - Phase 1 has no re-render on change: after create/update/delete, call the find function again.
 //    Phase 2: Zustand stores (pazza/store/*) call these functions and keep the result.
-//  - New ids in Phase 1: Date.now().toString().
+//  - New ids in Phase 1: Date.now().toString(). Phase 3: the server makes them (uuid).
 //  - Only edit YOUR section (P1 / P2 / P3).
+//  - Phase 3: each owner swaps the inside of their functions for axios calls.
+//    Names and parameters stay exactly the same, so no component changes.
 
-import { useCoursesStore } from "../../../store/coursesStore";
-import { useUsersStore } from "../../../store/usersStore";
-import { useEnrollmentsStore } from "../../../store/enrollmentsStore";
-import foldersJson from "./data/folders.json";
+import axios from "axios";
 import postsJson from "./data/posts.json";
 import answersJson from "./data/answers.json";
 import followupsJson from "./data/followups.json";
@@ -19,6 +18,12 @@ import type { User, Course, Folder, Post, Answer, Followup, Seed } from "./types
 import { isInstructor } from "./permissions";
 
 // ---------- shared helpers ----------
+// One shared axios instance, so the session cookie is always sent (plan Section 11).
+// Same env variable as A5's account/client.ts (.env.development, not committed).
+const axiosWithCredentials = axios.create({ withCredentials: true });
+const HTTP_SERVER = process.env.NEXT_PUBLIC_HTTP_SERVER;
+const API = `${HTTP_SERVER}/api`;
+
 // Seed files store daysAgo + time so Today/Yesterday always have data.
 const toCreatedAt = (daysAgo: number, time: string) => {
   const [h, m] = time.split(":").map(Number);
@@ -34,15 +39,8 @@ const fromSeed = <T extends { createdAt: string }>(items: Seed<T>[]): T[] =>
   }) as unknown as T);
 
 const newId = () => Date.now().toString() + Math.floor(Math.random() * 1000);
-// Strip the password before handing a user to the UI.
-const publicUser = (u: Record<string, unknown>) => {
-  const rest = { ...u };
-  delete rest.password;
-  return rest as unknown as User;
-};
 
 // ---------- in-memory data (resets on refresh in Phase 1) ----------
-let folders: Folder[] = [...(foldersJson as Folder[])];
 let posts: Post[] = fromSeed<Post>(postsJson as Seed<Post>[]);
 let answers: Answer[] = fromSeed<Answer>(answersJson as Seed<Answer>[]);
 let followups: Followup[] = fromSeed<Followup>(followupsJson as Seed<Followup>[]);
@@ -51,77 +49,69 @@ let followups: Followup[] = fromSeed<Followup>(followupsJson as Seed<Followup>[]
 // ===== P1: users, course & folders ===================================
 // =====================================================================
 
-// Phase 2: the signed-in user comes from A4's AccountContext (see useCurrentUser.ts),
-// so getCurrentUser() is gone. Courses, users and enrollments are read from A4's
-// Kambaz Zustand stores, so courses added on the Dashboard and enroll/unenroll
-// changes show up in Pazza too. (Phase 3 turns these into axios calls.)
+// Phase 3: all of these call the Pazza server (kambaz-pazza-server).
+// The server strips passwords, adds default folders, and checks that only
+// instructors can create, rename or delete folders.
 
 export const findCourse = async (cid: string): Promise<Course | undefined> => {
-  const c = useCoursesStore.getState().courses.find((x) => x._id === cid);
-  return c ? ({ ...c } as Course) : undefined;
+  try {
+    const { data } = await axiosWithCredentials.get(`${API}/pazza/courses/${cid}`);
+    return data;
+  } catch {
+    return undefined; // 404: no such course
+  }
 };
 
 export const findUserById = async (userId: string): Promise<User | undefined> => {
-  const u = useUsersStore.getState().users.find((x) => x._id === userId);
-  return u ? publicUser(u) : undefined;
+  try {
+    const { data } = await axiosWithCredentials.get(`${API}/pazza/users/${userId}`);
+    return data;
+  } catch {
+    return undefined; // 404: no such user
+  }
 };
 
 export const findUsersForCourse = async (cid: string): Promise<User[]> => {
-  const ids = useEnrollmentsStore
-    .getState()
-    .enrollments.filter((e) => e.course === cid)
-    .map((e) => e.user);
-  return useUsersStore
-    .getState()
-    .users.filter((u) => ids.includes(u._id))
-    .map(publicUser);
+  const { data } = await axiosWithCredentials.get(`${API}/courses/${cid}/pazza/users`);
+  return data;
 };
 
-export const DEFAULT_FOLDERS = [
-  "hw1", "hw2", "hw3", "hw4", "hw5", "hw6",
-  "project", "exam", "logistics", "other", "office_hours",
-];
-
+// Adds the 11 default folders on the server the first time a course is asked for.
 export const findFoldersForCourse = async (cid: string): Promise<Folder[]> => {
-  if (!folders.some((f) => f.course === cid)) {
-    const base = Date.now();
-    folders = [
-      ...folders,
-      // Distinct id pattern so these can never collide with newId() values.
-      ...DEFAULT_FOLDERS.map((name, i) => ({ _id: `F-${cid}-${base}-${i}`, course: cid, name })),
-    ];
-  }
-  return folders.filter((f) => f.course === cid).map((f) => ({ ...f }));
+  const { data } = await axiosWithCredentials.get(`${API}/courses/${cid}/pazza/folders`);
+  return data;
 };
 
 export const createFolder = async (cid: string, name: string): Promise<Folder> => {
-  const folder: Folder = { _id: newId(), course: cid, name: name.trim() };
-  folders = [...folders, folder];
-  return { ...folder };
+  const { data } = await axiosWithCredentials.post(`${API}/courses/${cid}/pazza/folders`, { name });
+  return data;
 };
 
 export const updateFolder = async (folderId: string, name: string): Promise<Folder | undefined> => {
-  folders = folders.map((f) => (f._id === folderId ? { ...f, name: name.trim() } : f));
-  const f = folders.find((x) => x._id === folderId);
-  return f ? { ...f } : undefined;
+  const { data } = await axiosWithCredentials.put(`${API}/pazza/folders/${folderId}`, { name });
+  return data;
 };
 
-// Removes the folders and strips their ids from posts.
-// A post left with no folders goes into that course's "other" folder.
+// One DELETE per id (plan routes table). The server strips the ids from its posts,
+// and a post left with no folders goes into that course's "other" folder.
 export const deleteFolders = async (folderIds: string[]): Promise<void> => {
-  folders = folders.filter((f) => !folderIds.includes(f._id));
+  for (const id of folderIds) {
+    await axiosWithCredentials.delete(`${API}/pazza/folders/${id}`);
+  }
+  // TEMP until P2 moves posts to the server: posts still live in this file,
+  // so apply the same rule to them. Remove this block in P2's Phase 3 PR.
+  const affected = posts.filter((p) => p.folders.some((id) => folderIds.includes(id)));
+  const otherByCourse: Record<string, string> = {};
+  for (const course of new Set(affected.map((p) => p.course))) {
+    const courseFolders = await findFoldersForCourse(course);
+    let other = courseFolders.find((f) => f.name === "other");
+    if (!other) other = await createFolder(course, "other");
+    otherByCourse[course] = other._id;
+  }
   posts = posts.map((p) => {
     if (!p.folders.some((id) => folderIds.includes(id))) return p;
-    let remaining = p.folders.filter((id) => !folderIds.includes(id));
-    if (remaining.length === 0) {
-      let other = folders.find((f) => f.course === p.course && f.name === "other");
-      if (!other) {
-        other = { _id: newId(), course: p.course, name: "other" };
-        folders = [...folders, other];
-      }
-      remaining = [other._id];
-    }
-    return { ...p, folders: remaining };
+    const remaining = p.folders.filter((id) => !folderIds.includes(id));
+    return { ...p, folders: remaining.length ? remaining : [otherByCourse[p.course]] };
   });
 };
 

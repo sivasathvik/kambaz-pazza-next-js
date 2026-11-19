@@ -5,6 +5,7 @@ import { FaAlignJustify } from "react-icons/fa6";
 import CourseNavigation from "./Navigation";
 import Breadcrumb from "./Breadcrumb";
 import { useCoursesStore } from "../../store/coursesStore";
+import * as client from "../client";
 import { useAccountContext } from "../../account/AccountContext";
 import { isEnrolled, useEnrollmentsStore } from "../../store/enrollmentsStore";
 export default function CoursesLayout({
@@ -15,7 +16,18 @@ export default function CoursesLayout({
   const { cid } = useParams();
   const courseId = typeof cid === "string" ? cid : "";
   const courses = useCoursesStore((state) => state.courses);
+  const setCourses = useCoursesStore((state) => state.setCourses);
   const course = courses.find((c) => c._id === courseId);
+  // opening a course page directly (or refreshing it) starts with an empty
+  // cache, so fetch the courses for the breadcrumb
+  const missing = !course;
+  useEffect(() => {
+    if (!missing) return;
+    const load = async () => {
+      setCourses(await client.fetchAllCourses());
+    };
+    load();
+  }, [missing, setCourses]);
   const [showCourseNav, setShowCourseNav] = useState(true);
   const router = useRouter();
   const { currentUser } = useAccountContext();

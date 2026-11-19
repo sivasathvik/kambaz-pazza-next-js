@@ -1,14 +1,16 @@
 "use client";
 import { create } from "zustand";
-import enrollmentsJson from "../database/enrollments.json";
-export type Enrollment = (typeof enrollmentsJson)[number];
+export type Enrollment = { _id: string; user: string; course: string };
 type EnrollmentsStore = {
   enrollments: Enrollment[];
+  setEnrollments: (enrollments: Enrollment[]) => void;
   enroll: (userId: string, courseId: string) => void;
   unenroll: (userId: string, courseId: string) => void;
 };
+// client cache of the server's enrollments; Session loads it on startup
 export const useEnrollmentsStore = create<EnrollmentsStore>((set) => ({
-  enrollments: enrollmentsJson,
+  enrollments: [],
+  setEnrollments: (enrollments) => set({ enrollments }),
   enroll: (userId, courseId) =>
     set((state) =>
       state.enrollments.some(
@@ -18,7 +20,7 @@ export const useEnrollmentsStore = create<EnrollmentsStore>((set) => ({
         : {
             enrollments: [
               ...state.enrollments,
-              { _id: crypto.randomUUID(), user: userId, course: courseId },
+              { _id: `${userId}-${courseId}`, user: userId, course: courseId },
             ],
           },
     ),

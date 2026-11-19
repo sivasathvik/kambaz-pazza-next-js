@@ -7,6 +7,11 @@ import { useParams } from "next/navigation";
 import { useFoldersStore } from "../../store/foldersStore";
 import type { Folder } from "../../types";
 
+// Phase 3: the server also checks names and permissions; show its message if it refuses.
+const serverMessage = (e: unknown) =>
+  (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+  "Something went wrong. Please try again.";
+
 const isDuplicate = (folders: Folder[], name: string, exceptId?: string) =>
   folders.some((f) => f._id !== exceptId && f.name.toLowerCase() === name.toLowerCase());
 
@@ -31,14 +36,22 @@ export default function ManageFoldersPage() {
     const name = newName.trim();
     if (!name) return setMessage("Enter a folder name.");
     if (isDuplicate(folders, name)) return setMessage(`A folder named "${name}" already exists.`);
-    await addFolderToStore(cid, name);
+    try {
+      await addFolderToStore(cid, name);
+    } catch (e) {
+      return setMessage(serverMessage(e));
+    }
     setNewName("");
     setMessage("");
   };
 
   const deleteSelected = async () => {
     if (checked.length === 0) return;
-    await removeFolders(checked);
+    try {
+      await removeFolders(checked);
+    } catch (e) {
+      return setMessage(serverMessage(e));
+    }
     if (editingId && checked.includes(editingId)) setEditingId(null);
     setChecked([]);
   };
@@ -58,7 +71,11 @@ export default function ManageFoldersPage() {
     const name = editName.trim();
     if (!name) return setMessage("Folder name can't be empty.");
     if (isDuplicate(folders, name, editingId)) return setMessage(`A folder named "${name}" already exists.`);
-    await renameFolder(editingId, name);
+    try {
+      await renameFolder(editingId, name);
+    } catch (e) {
+      return setMessage(serverMessage(e));
+    }
     cancelEdit();
   };
 
