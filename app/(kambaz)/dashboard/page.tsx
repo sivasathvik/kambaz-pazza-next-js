@@ -1,25 +1,69 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CourseCard from "./CourseCard";
+import * as client from "../courses/client";
 import {
   emptyCourse,
   useCoursesStore,
   type Course,
 } from "../store/coursesStore";
 import { useAccountContext } from "../account/AccountContext";
-import { isEnrolled, useEnrollmentsStore } from "../store/enrollmentsStore";
+import * as enrollmentsClient from "../enrollments/client";
+import { useEnrollmentsStore } from "../store/enrollmentsStore";
 export default function Dashboard() {
   const courses = useCoursesStore((state) => state.courses);
+  const setCourses = useCoursesStore((state) => state.setCourses);
   const addCourse = useCoursesStore((state) => state.addCourse);
   const updateCourse = useCoursesStore((state) => state.updateCourse);
-  const enrollments = useEnrollmentsStore((state) => state.enrollments);
+  const deleteCourse = useCoursesStore((state) => state.deleteCourse);
+  const enroll = useEnrollmentsStore((state) => state.enroll);
+  const unenroll = useEnrollmentsStore((state) => state.unenroll);
   const { currentUser } = useAccountContext();
   const [course, setCourse] = useState<Course>(emptyCourse);
   const [showAllCourses, setShowAllCourses] = useState(false);
-  const visibleCourses =
-    currentUser && !showAllCourses
-      ? courses.filter((c) => isEnrolled(enrollments, currentUser._id, c._id))
-      : courses;
+  // bumping this re-fetches, so the list stays aligned with Express
+  const [version, setVersion] = useState(0);
+  const reload = () => setVersion((v) => v + 1);
+  useEffect(() => {
+    const load = async () => {
+      // the server filters by enrollment; the Enrollments toggle shows every course
+      setCourses(
+        currentUser && !showAllCourses
+          ? await client.findMyCourses()
+          : await client.fetchAllCourses(),
+      );
+    };
+    load();
+  }, [currentUser, showAllCourses, setCourses, version]);
+  const onAddCourse = async () => {
+    const newCourse = await client.createCourse(course);
+    addCourse(newCourse);
+    // keep the client enrollments cache in step with the server enrollment
+    if (currentUser) enroll(currentUser._id, newCourse._id);
+    reload();
+  };
+  const onUpdateCourse = async () => {
+    const saved = await client.updateCourse(course);
+    updateCourse(saved);
+    reload();
+  };
+  const onDeleteCourse = async (courseId: string) => {
+    await client.deleteCourse(courseId);
+    deleteCourse(courseId);
+    reload();
+  };
+  const onToggleEnrollment = async (courseId: string, enrolled: boolean) => {
+    if (!currentUser) return;
+    if (enrolled) {
+      await enrollmentsClient.unenrollFromCourse(currentUser._id, courseId);
+      unenroll(currentUser._id, courseId);
+    } else {
+      await enrollmentsClient.enrollIntoCourse(currentUser._id, courseId);
+      enroll(currentUser._id, courseId);
+    }
+    reload();
+  };
+  const visibleCourses = courses;
   return (
     <div id="wd-dashboard">
       <h1
@@ -46,7 +90,7 @@ export default function Dashboard() {
           type="button"
           className="rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700"
           id="wd-add-new-course-click"
-          onClick={() => addCourse(course)}
+          onClick={onAddCourse}
         >
           Add
         </button>
@@ -54,7 +98,7 @@ export default function Dashboard() {
           type="button"
           className="rounded border border-neutral-300 px-3 py-2 text-sm text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100"
           id="wd-update-course-click"
-          onClick={() => updateCourse(course)}
+          onClick={onUpdateCourse}
         >
           Update
         </button>
@@ -103,6 +147,8 @@ export default function Dashboard() {
             key={c._id}
             course={c}
             onEdit={() => setCourse(c)}
+            onDelete={() => onDeleteCourse(c._id)}
+            onToggleEnrollment={(enrolled) => onToggleEnrollment(c._id, enrolled)}
           />
         ))}
       </div>

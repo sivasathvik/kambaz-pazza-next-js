@@ -1,21 +1,18 @@
 import Link from "next/link";
 import { FaFileAlt, FaTrash } from "react-icons/fa";
-import { useAssignmentsStore } from "../../../store/assignmentsStore";
 
 export default function AssignmentItem({
-  cid, aid, title, details,
+  cid, aid, title, details, onDelete,
 }: {
   cid: string;
   aid: string;
   title: string;
   details: string;
+  onDelete: (assignmentId: string) => void;
 }) {
-  const deleteAssignment = useAssignmentsStore(
-    (state) => state.deleteAssignment,
-  );
   const confirmDelete = () => {
     if (window.confirm(`Are you sure you want to remove ${title}?`)) {
-      deleteAssignment(aid);
+      onDelete(aid);
     }
   };
   return (

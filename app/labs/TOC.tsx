@@ -14,6 +14,9 @@ const LINKS = [
   { href: "https://kambaz.dev/book/ch3", id: "wd-book-ch3-link", label: "Book Ch3", match: () => false },
   { href: "https://webdev-client.vercel.app/book/ch1#intro", id: "wd-toc-book-link", label: "Chapter 1", match: () => false },
   { href: "https://github.com/sivasathvik", id: "wd-github-link", label: "My GitHub", match: () => false },
+  { href: "https://github.com/sivasathvik/kambaz-next-js", id: "wd-github", label: "Kambaz GitHub", match: () => false },
+  { href: "https://github.com/sivasathvik/webdev-server", id: "wd-server-github-link", label: "Server GitHub", match: () => false },
+  { href: "https://webdev-server-0xbp.onrender.com", id: "wd-render-link", label: "Render API", match: () => false },
 ] as const;
 
 const baseClass = "inline-block rounded px-2 py-0.5 text-blue-600 hover:underline";

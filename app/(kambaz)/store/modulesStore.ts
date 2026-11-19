@@ -1,6 +1,5 @@
 "use client";
 import { create } from "zustand";
-import modulesJson from "../database/modules.json";
 export type Lesson = {
   _id: string;
   name: string;
@@ -17,26 +16,19 @@ export type CourseModule = {
 };
 type ModulesStore = {
   modules: CourseModule[];
-  addModule: (module: { name: string; course: string }) => void;
+  addModule: (module: CourseModule) => void;
+  setModules: (modules: CourseModule[]) => void;
   deleteModule: (moduleId: string) => void;
   updateModule: (module: CourseModule) => void;
   editModule: (moduleId: string) => void;
 };
 export const useModulesStore = create<ModulesStore>((set) => ({
-  modules: modulesJson as CourseModule[],
+  modules: [],
   addModule: (module) =>
     set((state) => ({
-      modules: [
-        ...state.modules,
-        {
-          _id: crypto.randomUUID(),
-          name: module.name,
-          description: "",
-          course: module.course,
-          lessons: [],
-        },
-      ],
+      modules: [...state.modules, module],
     })),
+  setModules: (modules) => set({ modules }),
   deleteModule: (moduleId) =>
     set((state) => ({
       modules: state.modules.filter((m) => m._id !== moduleId),

@@ -1,19 +1,20 @@
 import Link from "next/link";
 import Image from "next/image";
-import { useCoursesStore, type Course } from "../store/coursesStore";
+import type { Course } from "../store/coursesStore";
 import { useAccountContext } from "../account/AccountContext";
 import { isEnrolled, useEnrollmentsStore } from "../store/enrollmentsStore";
 export default function CourseCard({
   course,
   onEdit,
+  onDelete,
+  onToggleEnrollment,
 }: {
   course: Course;
   onEdit: () => void;
+  onDelete: () => void;
+  onToggleEnrollment: (enrolled: boolean) => void;
 }) {
-  const deleteCourse = useCoursesStore((state) => state.deleteCourse);
   const enrollments = useEnrollmentsStore((state) => state.enrollments);
-  const enroll = useEnrollmentsStore((state) => state.enroll);
-  const unenroll = useEnrollmentsStore((state) => state.unenroll);
   const { currentUser } = useAccountContext();
   const enrolled = isEnrolled(enrollments, currentUser?._id, course._id);
   return (
@@ -23,7 +24,7 @@ export default function CourseCard({
         className="wd-dashboard-course-link block text-neutral-900 no-underline"
       >
         <Image
-          src={course.image}
+          src={course.image ?? "/images/reactjs.jpg"}
           width={300}
           height={160}
           alt={course.name}
@@ -60,7 +61,7 @@ export default function CourseCard({
             className="ms-2 inline-flex items-center justify-center rounded border border-red-600 px-3 py-1.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-50"
             onClick={(event) => {
               event.preventDefault();
-              deleteCourse(course._id);
+              onDelete();
             }}
           >
             Delete
@@ -76,8 +77,7 @@ export default function CourseCard({
               }`}
               onClick={(event) => {
                 event.preventDefault();
-                if (enrolled) unenroll(currentUser._id, course._id);
-                else enroll(currentUser._id, course._id);
+                onToggleEnrollment(enrolled);
               }}
             >
               {enrolled ? "Unenroll" : "Enroll"}
