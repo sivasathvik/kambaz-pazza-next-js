@@ -2,19 +2,14 @@
 // RULES:
 //  - Components never import JSON. Everything goes through these functions.
 //  - Every function is async, and components always `await` them (Phase 3 swaps in axios).
-//  - Find functions return copies, never the in-memory arrays themselves.
-//  - Phase 1 has no re-render on change: after create/update/delete, call the find function again.
-//    Phase 2: Zustand stores (pazza/store/*) call these functions and keep the result.
-//  - New ids in Phase 1: Date.now().toString(). Phase 3: the server makes them (uuid).
+//  - Phase 2: Zustand stores (pazza/store/*) call these functions and keep the result.
+//  - Phase 3: all data lives on kambaz-pazza-server; it makes the ids (uuid) and dates.
 //  - Only edit YOUR section (P1 / P2 / P3).
 //  - Phase 3: each owner swaps the inside of their functions for axios calls.
 //    Names and parameters stay exactly the same, so no component changes.
 
 import axios from "axios";
-import postsJson from "./data/posts.json";
-import answersJson from "./data/answers.json";
-import followupsJson from "./data/followups.json";
-import type { User, Course, Folder, Post, Answer, Followup, Seed } from "./types";
+import type { User, Course, Folder, Post, Answer, Followup } from "./types";
 
 // ---------- shared helpers ----------
 // One shared axios instance, so the session cookie is always sent (plan Section 11).
@@ -22,27 +17,6 @@ import type { User, Course, Folder, Post, Answer, Followup, Seed } from "./types
 const axiosWithCredentials = axios.create({ withCredentials: true });
 const HTTP_SERVER = process.env.NEXT_PUBLIC_HTTP_SERVER;
 const API = `${HTTP_SERVER}/api`;
-
-// Seed files store daysAgo + time so Today/Yesterday always have data.
-const toCreatedAt = (daysAgo: number, time: string) => {
-  const [h, m] = time.split(":").map(Number);
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  d.setHours(h, m, 0, 0);
-  return d.toISOString();
-};
-const fromSeed = <T extends { createdAt: string }>(items: Seed<T>[]): T[] =>
-  items.map(({ daysAgo, time, ...rest }) => ({
-    ...rest,
-    createdAt: toCreatedAt(daysAgo, time),
-  }) as unknown as T);
-
-const newId = () => Date.now().toString() + Math.floor(Math.random() * 1000);
-
-// ---------- in-memory data (resets on refresh in Phase 1) ----------
-let posts: Post[] = fromSeed<Post>(postsJson as Seed<Post>[]);
-let answers: Answer[] = fromSeed<Answer>(answersJson as Seed<Answer>[]);
-let followups: Followup[] = fromSeed<Followup>(followupsJson as Seed<Followup>[]);
 
 // =====================================================================
 // ===== P1: users, course & folders ===================================
@@ -130,13 +104,9 @@ export const updatePost = async (post: Post): Promise<Post> => {
   return data;
 };
 
-// The server already deletes the post's answers and follow-ups, but P3's
-// data still lives in this file, so keep calling their functions until
-// P3 has switched to the server too.
+// The server also deletes the post's answers and follow-ups.
 export const deletePost = async (postId: string): Promise<void> => {
   await axiosWithCredentials.delete(`${API}/pazza/posts/${postId}`);
-  for (const a of await findAnswersForPost(postId)) await deleteAnswer(a._id);
-  for (const f of await findFollowupsForPost(postId)) await deleteFollowup(f._id);
 };
 
 export const incrementViews = async (postId: string, _userId?: string): Promise<void> => {
@@ -147,70 +117,58 @@ export const incrementViews = async (postId: string, _userId?: string): Promise<
 // ===== P3: answers & follow-ups ======================================
 // =====================================================================
 
-// Oldest first, so answers and replies read top to bottom in order.
-const byCreatedAt = <T extends { createdAt: string }>(a: T, b: T) =>
-  new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+// Phase 3: these call the Pazza server. The server returns answers and follow-ups
+// oldest first, checks that the user can see the post, sets the author (and an
+// answer's authorRole) from the session user, and checks edit/delete permissions.
 
-export const findAnswersForPost = async (postId: string): Promise<Answer[]> =>
-  answers
-    .filter((a) => a.post === postId)
-    .map((a) => ({ ...a }))
-    .sort(byCreatedAt);
+export const findAnswersForPost = async (postId: string): Promise<Answer[]> => {
+  const { data } = await axiosWithCredentials.get(`${API}/pazza/posts/${postId}/answers`);
+  return data;
+};
 
-// For Class at a Glance counts.
+// For Class at a Glance counts (only answers on posts this user can see).
 export const findAnswersForCourse = async (cid: string): Promise<Answer[]> => {
-  const postIds = posts.filter((p) => p.course === cid).map((p) => p._id);
-  return answers.filter((a) => postIds.includes(a.post)).map((a) => ({ ...a }));
+  const { data } = await axiosWithCredentials.get(`${API}/courses/${cid}/pazza/answers`);
+  return data;
 };
 
 export const createAnswer = async (answer: Omit<Answer, "_id" | "createdAt">): Promise<Answer> => {
-  const newAnswer: Answer = { ...answer, _id: newId(), createdAt: new Date().toISOString() };
-  answers = [...answers, newAnswer];
-  return { ...newAnswer };
+  const { data } = await axiosWithCredentials.post(`${API}/pazza/posts/${answer.post}/answers`, answer);
+  return data;
 };
 
 export const updateAnswer = async (answer: Answer): Promise<Answer> => {
-  answers = answers.map((a) => (a._id === answer._id ? { ...a, ...answer } : a));
-  return { ...answer };
+  const { data } = await axiosWithCredentials.put(`${API}/pazza/answers/${answer._id}`, answer);
+  return data;
 };
 
 export const deleteAnswer = async (answerId: string): Promise<void> => {
-  answers = answers.filter((a) => a._id !== answerId);
+  await axiosWithCredentials.delete(`${API}/pazza/answers/${answerId}`);
 };
 
-export const findFollowupsForPost = async (postId: string): Promise<Followup[]> =>
-  followups
-    .filter((f) => f.post === postId)
-    .map((f) => ({ ...f }))
-    .sort(byCreatedAt);
+export const findFollowupsForPost = async (postId: string): Promise<Followup[]> => {
+  const { data } = await axiosWithCredentials.get(`${API}/pazza/posts/${postId}/followups`);
+  return data;
+};
 
 // Set parent for replies (null for a top-level discussion).
 export const createFollowup = async (
   followup: Omit<Followup, "_id" | "createdAt">
 ): Promise<Followup> => {
-  const newFollowup: Followup = { ...followup, _id: newId(), createdAt: new Date().toISOString() };
-  followups = [...followups, newFollowup];
-  return { ...newFollowup };
+  const { data } = await axiosWithCredentials.post(
+    `${API}/pazza/posts/${followup.post}/followups`,
+    followup
+  );
+  return data;
 };
 
 // Also used for the resolved toggle.
 export const updateFollowup = async (followup: Followup): Promise<Followup> => {
-  followups = followups.map((f) => (f._id === followup._id ? { ...f, ...followup } : f));
-  return { ...followup };
+  const { data } = await axiosWithCredentials.put(`${API}/pazza/followups/${followup._id}`, followup);
+  return data;
 };
 
-// Also deletes its replies, recursively.
+// The server also deletes its replies, at any depth.
 export const deleteFollowup = async (followupId: string): Promise<void> => {
-  const toDelete = new Set<string>([followupId]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const f of followups) {
-      if (f.parent && toDelete.has(f.parent) && !toDelete.has(f._id)) {
-        toDelete.add(f._id);
-        grew = true;
-      }
-    }
-  }
-  followups = followups.filter((f) => !toDelete.has(f._id));
+  await axiosWithCredentials.delete(`${API}/pazza/followups/${followupId}`);
 };

@@ -1,5 +1,5 @@
 // Shared Pazza types. Shapes match the future MongoDB documents (plan Section 7).
-// Components only ever see createdAt; daysAgo/time exist only in the JSON seed files.
+// Components only ever see createdAt (the seed data on the server is converted there).
 
 export type Role = "STUDENT" | "FACULTY" | "TA" | "ADMIN" | string;
 
@@ -59,9 +59,3 @@ export interface Followup {
   resolved: boolean;
   createdAt: string;
 }
-
-// Seed shape in data/*.json: createdAt replaced by daysAgo + time ("HH:MM").
-export type Seed<T extends { createdAt: string }> = Omit<T, "createdAt"> & {
-  daysAgo: number;
-  time: string;
-};
