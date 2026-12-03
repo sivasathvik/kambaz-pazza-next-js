@@ -1,22 +1,41 @@
 import Link from "next/link";
 import Image from "next/image";
-import type { Course } from "../store/coursesStore";
+import * as coursesClient from "../courses/client";
 import { useAccountContext } from "../account/AccountContext";
-import { isEnrolled, useEnrollmentsStore } from "../store/enrollmentsStore";
+import type { Course } from "../store/coursesStore";
 export default function CourseCard({
   course,
+  enrolledIds,
+  onChange,
   onEdit,
   onDelete,
-  onToggleEnrollment,
 }: {
   course: Course;
+  enrolledIds: string[];
+  onChange: () => Promise<void>;
   onEdit: () => void;
   onDelete: () => void;
-  onToggleEnrollment: (enrolled: boolean) => void;
 }) {
-  const enrollments = useEnrollmentsStore((state) => state.enrollments);
   const { currentUser } = useAccountContext();
-  const enrolled = isEnrolled(enrollments, currentUser?._id, course._id);
+  const enrolled = currentUser
+    ? enrolledIds.includes(course._id)
+    : null;
+  const onEnroll = async () => {
+    if (!currentUser || enrolled) return;
+    await coursesClient.enrollIntoCourse(
+      currentUser._id,
+      course._id,
+    );
+    await onChange();
+  };
+  const onUnenroll = async () => {
+    if (!currentUser || !enrolled) return;
+    await coursesClient.unenrollFromCourse(
+      currentUser._id,
+      course._id,
+    );
+    await onChange();
+  };
   return (
     <div className="wd-dashboard-course w-[300px] max-w-full overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-sm transition-shadow hover:shadow-md">
       <Link
@@ -24,7 +43,7 @@ export default function CourseCard({
         className="wd-dashboard-course-link block text-neutral-900 no-underline"
       >
         <Image
-          src={course.image ?? "/images/reactjs.jpg"}
+          src={course.image}
           width={300}
           height={160}
           alt={course.name}
@@ -66,10 +85,10 @@ export default function CourseCard({
           >
             Delete
           </button>
-          {currentUser && (
+          {enrolled !== null && (
             <button
               type="button"
-              id={enrolled ? "wd-unenroll-course-click" : "wd-enroll-course-click"}
+              id="wd-enrollment-click"
               className={`mt-3 flex w-full items-center justify-center rounded px-3 py-1.5 text-sm font-medium transition-colors ${
                 enrolled
                   ? "border border-red-600 bg-white text-red-600 hover:bg-red-50"
@@ -77,7 +96,11 @@ export default function CourseCard({
               }`}
               onClick={(event) => {
                 event.preventDefault();
-                onToggleEnrollment(enrolled);
+                if (enrolled) {
+                  onUnenroll();
+                } else {
+                  onEnroll();
+                }
               }}
             >
               {enrolled ? "Unenroll" : "Enroll"}

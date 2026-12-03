@@ -16,18 +16,19 @@ export default function CoursesLayout({
   const { cid } = useParams();
   const courseId = typeof cid === "string" ? cid : "";
   const courses = useCoursesStore((state) => state.courses);
-  const setCourses = useCoursesStore((state) => state.setCourses);
+  const addCourse = useCoursesStore((state) => state.addCourse);
   const course = courses.find((c) => c._id === courseId);
   // opening a course page directly (or refreshing it) starts with an empty
-  // cache, so fetch the courses for the breadcrumb
+  // cache, so read this one course for the breadcrumb
   const missing = !course;
   useEffect(() => {
-    if (!missing) return;
+    if (!missing || !courseId) return;
     const load = async () => {
-      setCourses(await client.fetchAllCourses());
+      const found = await client.findCourseById(courseId);
+      if (found) addCourse(found);
     };
     load();
-  }, [missing, setCourses]);
+  }, [missing, courseId, addCourse]);
   const [showCourseNav, setShowCourseNav] = useState(true);
   const router = useRouter();
   const { currentUser } = useAccountContext();

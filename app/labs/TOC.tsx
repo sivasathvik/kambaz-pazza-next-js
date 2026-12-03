@@ -10,13 +10,14 @@ const LINKS = [
   { href: "/labs/lab3", id: "wd-lab3-link", label: "Lab 3", match: (p: string) => p.includes("/lab3") },
   { href: "/labs/lab4", id: "wd-lab4-link", label: "Lab 4", match: (p: string) => p.includes("/lab4") },
   { href: "/labs/lab5", id: "wd-lab5-link", label: "Lab 5", match: (p: string) => p.includes("/lab5") },
+  { href: "/labs/lab6", id: "wd-lab6-link", label: "Lab 6", match: (p: string) => p.includes("/lab6") },
   { href: "/", id: "wd-kambaz-link", label: "Kambaz", match: () => false },
   { href: "https://kambaz.dev/book/ch3", id: "wd-book-ch3-link", label: "Book Ch3", match: () => false },
   { href: "https://webdev-client.vercel.app/book/ch1#intro", id: "wd-toc-book-link", label: "Chapter 1", match: () => false },
   { href: "https://github.com/sivasathvik", id: "wd-github-link", label: "My GitHub", match: () => false },
   { href: "https://github.com/sivasathvik/kambaz-next-js", id: "wd-github", label: "Kambaz GitHub", match: () => false },
   { href: "https://github.com/sivasathvik/webdev-server", id: "wd-server-github-link", label: "Server GitHub", match: () => false },
-  { href: "https://webdev-server-0xbp.onrender.com", id: "wd-render-link", label: "Render API", match: () => false },
+  { href: "https://kambaz-server-a6-txq2.onrender.com", id: "wd-render-link", label: "Render API", match: () => false },
 ] as const;
 
 const baseClass = "inline-block rounded px-2 py-0.5 text-blue-600 hover:underline";

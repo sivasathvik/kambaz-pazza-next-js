@@ -1,69 +1,53 @@
 "use client";
 import { useEffect, useState } from "react";
 import CourseCard from "./CourseCard";
-import * as client from "../courses/client";
 import {
   emptyCourse,
   useCoursesStore,
   type Course,
 } from "../store/coursesStore";
 import { useAccountContext } from "../account/AccountContext";
+import * as client from "../courses/client";
 import * as enrollmentsClient from "../enrollments/client";
 import { useEnrollmentsStore } from "../store/enrollmentsStore";
 export default function Dashboard() {
   const courses = useCoursesStore((state) => state.courses);
   const setCourses = useCoursesStore((state) => state.setCourses);
-  const addCourse = useCoursesStore((state) => state.addCourse);
-  const updateCourse = useCoursesStore((state) => state.updateCourse);
-  const deleteCourse = useCoursesStore((state) => state.deleteCourse);
-  const enroll = useEnrollmentsStore((state) => state.enroll);
-  const unenroll = useEnrollmentsStore((state) => state.unenroll);
-  const { currentUser } = useAccountContext();
+  const setEnrollments = useEnrollmentsStore((state) => state.setEnrollments);
   const [course, setCourse] = useState<Course>(emptyCourse);
-  const [showAllCourses, setShowAllCourses] = useState(false);
-  // bumping this re-fetches, so the list stays aligned with Express
-  const [version, setVersion] = useState(0);
-  const reload = () => setVersion((v) => v + 1);
+  const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
+  // extra UI from an earlier assignment: show only my courses
+  const [showMyCourses, setShowMyCourses] = useState(false);
+  const { currentUser } = useAccountContext();
+  const reload = async () => {
+    setCourses(await client.fetchAllCourses());
+    // signed out there are no "my courses" (the server answers 401)
+    const mine: Course[] = currentUser ? await client.findMyCourses() : [];
+    setEnrolledIds(mine.map((item) => item._id));
+    // the course pages check enrollment in this cache, so refresh it too;
+    // otherwise a course you just enrolled in would send you back here
+    setEnrollments(await enrollmentsClient.fetchAllEnrollments());
+  };
   useEffect(() => {
-    const load = async () => {
-      // the server filters by enrollment; the Enrollments toggle shows every course
-      setCourses(
-        currentUser && !showAllCourses
-          ? await client.findMyCourses()
-          : await client.fetchAllCourses(),
-      );
-    };
-    load();
-  }, [currentUser, showAllCourses, setCourses, version]);
-  const onAddCourse = async () => {
-    const newCourse = await client.createCourse(course);
-    addCourse(newCourse);
-    // keep the client enrollments cache in step with the server enrollment
-    if (currentUser) enroll(currentUser._id, newCourse._id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load replaces the empty list
     reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser]);
+  const onAddCourse = async () => {
+    await client.createCourse(course);
+    await reload();
   };
   const onUpdateCourse = async () => {
-    const saved = await client.updateCourse(course);
-    updateCourse(saved);
-    reload();
+    await client.updateCourse(course);
+    await reload();
   };
   const onDeleteCourse = async (courseId: string) => {
     await client.deleteCourse(courseId);
-    deleteCourse(courseId);
-    reload();
+    await reload();
   };
-  const onToggleEnrollment = async (courseId: string, enrolled: boolean) => {
-    if (!currentUser) return;
-    if (enrolled) {
-      await enrollmentsClient.unenrollFromCourse(currentUser._id, courseId);
-      unenroll(currentUser._id, courseId);
-    } else {
-      await enrollmentsClient.enrollIntoCourse(currentUser._id, courseId);
-      enroll(currentUser._id, courseId);
-    }
-    reload();
-  };
-  const visibleCourses = courses;
+  const visibleCourses = showMyCourses
+    ? courses.filter((c) => enrolledIds.includes(c._id))
+    : courses;
   return (
     <div id="wd-dashboard">
       <h1
@@ -76,7 +60,7 @@ export default function Dashboard() {
             type="button"
             id="wd-enrollments-toggle"
             className="rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700"
-            onClick={() => setShowAllCourses(!showAllCourses)}
+            onClick={() => setShowMyCourses(!showMyCourses)}
           >
             Enrollments
           </button>
@@ -118,6 +102,7 @@ export default function Dashboard() {
         }
         id="wd-course-description"
       />
+      {/* extra UI from an earlier assignment */}
       <input
         className="mb-2 block w-full rounded border border-neutral-300 px-3 py-2 text-sm"
         value={course.number}
@@ -146,9 +131,10 @@ export default function Dashboard() {
           <CourseCard
             key={c._id}
             course={c}
+            enrolledIds={enrolledIds}
+            onChange={reload}
             onEdit={() => setCourse(c)}
             onDelete={() => onDeleteCourse(c._id)}
-            onToggleEnrollment={(enrolled) => onToggleEnrollment(c._id, enrolled)}
           />
         ))}
       </div>

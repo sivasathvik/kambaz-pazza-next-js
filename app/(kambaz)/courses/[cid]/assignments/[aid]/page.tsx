@@ -46,8 +46,10 @@ export default function AssignmentEditor() {
       const created = await client.createAssignmentForCourse(courseId, assignment);
       addAssignment(created);
     } else {
-      const saved = await client.updateAssignment(assignment);
-      updateAssignment(saved);
+      await client.updateAssignment(assignment);
+      // the server answers with the updateOne status (like modules), so
+      // cache the assignment that was sent
+      updateAssignment(assignment);
     }
     router.push(listUrl);
   };
