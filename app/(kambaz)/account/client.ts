@@ -29,12 +29,28 @@ export const profile = async () => {
   );
   return response.data;
 };
-// ---- People table (5.4.9) ----
-const COURSES_API = `${HTTP_SERVER}/api/courses`;
-export const findUsersForCourse = async (courseId: string) => {
-  const response = await axiosWithCredentials.get(`${COURSES_API}/${courseId}/users`);
+export const findAllUsers = async () => {
+  const response = await axiosWithCredentials.get(USERS_API);
   return response.data;
 };
+export const findUsersByRole = async (role: string) => {
+  const response = await axios.get(`${USERS_API}?role=${role}`);
+  return response.data;
+};
+export const findUsersByPartialName = async (name: string) => {
+  const response = await axios.get(`${USERS_API}?name=${name}`);
+  return response.data;
+};
+export const createUser = async (user: unknown) => {
+  const response = await axios.post(`${USERS_API}`, user);
+  return response.data;
+};
+export const findUserById = async (id: string) => {
+  const response = await axios.get(`${USERS_API}/${id}`);
+  return response.data;
+};
+// ---- People "+ People" (5.4.9); the list itself is courses/client.ts ----
+const COURSES_API = `${HTTP_SERVER}/api/courses`;
 export const createUserForCourse = async (courseId: string, user: unknown) => {
   const response = await axiosWithCredentials.post(
     `${COURSES_API}/${courseId}/users`,

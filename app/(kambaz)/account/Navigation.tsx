@@ -33,6 +33,22 @@ export default function AccountNavigation() {
           </Link>
         );
       })}
+      {currentUser && currentUser.role === "ADMIN" && (
+        <>
+          <Link
+            href="/account/users"
+            id="wd-account-users-link"
+            className={
+              pathname.endsWith("users")
+                ? "list-group-item border-0 font-semibold text-black"
+                : "list-group-item border-0 text-red-600"
+            }
+          >
+            Users
+          </Link>
+          <br />
+        </>
+      )}
     </div>
   );
 }

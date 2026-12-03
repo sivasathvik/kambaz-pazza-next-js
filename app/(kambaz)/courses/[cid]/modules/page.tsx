@@ -35,8 +35,11 @@ export default function Modules() {
     deleteModule(moduleId);
   };
   const onUpdateModule = async (module: CourseModule) => {
-    const saved = await client.updateModule(module);
-    updateModule(saved);
+    await client.updateModule(module);
+    // the server now answers with the updateOne status, not the module, so
+    // put the module we sent (editing: false) in the cache; otherwise the
+    // name editor would never close
+    updateModule(module);
   };
   return (
     <div>
